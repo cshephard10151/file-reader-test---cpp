@@ -3,9 +3,17 @@
 #include <string>
 #include <fstream>
 #include <filesystem>
+#include <chrono>
+#include <thread>
+#include <algorithm>
+#include <iterator>
 
 using std::cout, std::cin, std::string, std::ofstream, std::ifstream;
+using std::this_thread::sleep_for, std::chrono::milliseconds;
+namespace fs = std::filesystem;
+
 #define nl "\n"
+#define LINE_DELAY 50
 
 struct Person {
     string name;
@@ -13,25 +21,33 @@ struct Person {
     int age;
 } Cameron, Grant;
 
-void set_info(Person group[], int size, std::fstream& file);
-void display_info(Person* person);
+void set_info(Person group[], const int& size, std::fstream& file);
+void display_info(const Person* person, int speed, const bool display_indices, const int index);
 Person new_person(std::fstream& file);
-void clearFile(std::string name);
+void clearFile(const std::string name);
+void sleep(const int& ms);
+void removePerson(const fs::path& filePath, int index);
 
 int main() {
     int size = 0;
     string choice;
+    fs::path filePath = "info.txt";
+    
+    removePerson(filePath, 1);
+    return 0;
 
-    cout << "Clear? y/n: ";
-    cin >> choice;
-    if (choice == "y") {
-        clearFile("info.txt");
+    
+    cout << "Enter existing file path: ";
+    cin >> filePath;
+    
+    std::fstream myFile (filePath);
+
+    if (!myFile.is_open()) {
+        cout << "File not opened!";
+        return -1;
     }
 
-    std::fstream myFile ("info.txt");
-    if (!myFile.is_open()) return -1;
-
-    cout << "Add new or display current? (add/display): ";
+    cout << "Add new, remove, clear all, or display current? (add/remove/clear/display): ";
     cin >> choice;
 
     if (choice == "add") {
@@ -44,21 +60,15 @@ int main() {
         }
 
         for (int i = 0; i < size; i++) {
-            display_info(&person_group[i]);
+            display_info(&person_group[i], LINE_DELAY);
         }
         myFile.close();
         delete[] person_group;
         person_group = nullptr;
     }
-
-    else if (choice == "display") {
-        int linecount = 0;
-        myFile.seekg(0, std::ios::beg);
-
-        while (getline(myFile, choice)) {
-            linecount++;
-        }
-        int size = linecount / 4;
+    
+    else if (choice == "remove") {
+        int size = getNumPeople(myFile);
         Person *person_group = new Person[size];
 
         myFile.clear();
@@ -67,8 +77,27 @@ int main() {
         set_info(person_group, size, myFile);
 
         for (int i = 0; i < size; i++) {
-            display_info(&person_group[i]);
+            display_info(&person_group[i], LINE_DELAY, true, i + 1);
         }
+        
+        // finish 
+        delete[] person_group;
+        person_group = nullptr;
+    }
+
+    else if (choice == "display") {
+        int size = getNumPeople(myFile);
+        Person *person_group = new Person[size];
+
+        myFile.clear();
+        myFile.seekg(0, std::ios::beg);
+        
+        set_info(person_group, size, myFile);
+
+        for (int i = 0; i < size; i++) {
+            display_info(&person_group[i], LINE_DELAY, false, -1);
+        }
+        
         delete[] person_group;
         person_group = nullptr;
     }
@@ -76,7 +105,7 @@ int main() {
     return 0;
 }
 
-void set_info(Person group[], int size, std::fstream& file) {
+void set_info(Person group[], const int& size, std::fstream& file) {
     for (int i = 0; i < size; i++) {
         std::string line = "";
         while(getline(file, line)) {
@@ -106,12 +135,32 @@ void set_info(Person group[], int size, std::fstream& file) {
     }
 }
 
-void display_info(Person* person) {
-    cout << "\n-------------------------------" << "\n";
-    cout << "Name: " << person->name << "\n";
-    cout << "Occupation: " << person->occupation << "\n";
-    cout << "Age: " << person->age << "\n";
-    cout << "-------------------------------" << "\n";
+void display_info(const Person* person, int speed, const bool display_indices, const int index) {
+    if (!display_indices) {
+        cout << "\n-------------------------------" << "\n";
+        sleep(speed);
+        cout << "Name: " << person->name << "\n";
+        sleep(speed);
+        cout << "Occupation: " << person->occupation << "\n";
+        sleep(speed);
+        cout << "Age: " << person->age << "\n";
+        sleep(speed);
+        cout << "-------------------------------" << "\n";
+        sleep(speed);
+    }
+    else {
+        cout << "\nIndex: " << index;
+        cout << "\n-------------------------------" << "\n";
+        sleep(speed);
+        cout << "Name: " << person->name << "\n";
+        sleep(speed);
+        cout << "Occupation: " << person->occupation << "\n";
+        sleep(speed);
+        cout << "Age: " << person->age << "\n";
+        sleep(speed);
+        cout << "-------------------------------" << "\n";
+        sleep(speed);
+    }
 }
 
 Person new_person(std::fstream& file) {
@@ -138,6 +187,56 @@ Person new_person(std::fstream& file) {
     return person;
 }
 
-void clearFile(std::string name) {
+void clearFile(const std::string name) {
     std::filesystem::resize_file(name, 0);
+}
+
+void sleep(const int& ms) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
+void removePerson(const fs::path& filePath, int index) {
+    if (index <= 0) {
+        cout << "Invalid selection!";
+        return;
+    }
+    fs::path tempPath = filePath;
+    tempPath += ".tmp";
+    
+    std::ifstream originalFile (filePath); std::ofstream newFile (tempPath);
+    
+    if (!newFile || !originalFile) {
+        cout << "Error opening files!" << nl;
+        return;
+    }
+    
+    std::string line;
+    int currentLine = 1;
+    
+    int targetLines[4] = {index, index + 1, index + 2, index + 3};
+    
+    while (getline(originalFile, line)) {
+        if (std::find(std::begin(targetLines), std::end(targetLines), currentLine) == std::end(targetLines)) {
+            newFile << line << "\n";
+        }
+        currentLine++;
+    }
+    
+    originalFile.close(); newFile.close();
+    
+    fs::remove(filePath);
+    fs::rename(tempPath, filePath);
+}
+
+int getNumPeople(std::fstream& file) {
+    int linecount = 0;
+    myFile.seekg(0, std::ios::beg);
+    std::string line;
+
+    while (getline(myFile, line)) {
+        linecount++;
+    }
+    
+    int size = linecount / 4;
+    return size;
 }
