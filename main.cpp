@@ -22,20 +22,22 @@ struct Person {
 } Cameron, Grant;
 
 void set_info(Person group[], const int& size, std::fstream& file);
-void display_info(const Person* person, int speed, const bool display_indices, const int index);
+void display_info(const Person* person, int speed, bool display_indices = false, int index = -1);
 Person new_person(std::fstream& file);
 void clearFile(const fs::path name);
 void sleep(const int& ms);
-void removePerson(const fs::path& filePath, int index);
+bool removePerson(const fs::path& filePath, int index);
 int getNumPeople(std::fstream& file);
 
 int main() {
     int size = 0;
     fs::path filePath;
+    std::string temp_path;
 
     cout << "Enter existing file path: ";
-    cin >> filePath;
-    
+    getline(cin >> std::ws, temp_path);
+    filePath = temp_path;
+
     std::fstream myFile (filePath);
 
     if (!myFile.is_open()) {
@@ -58,7 +60,7 @@ int main() {
             }
 
             for (int i = 0; i < size; i++) {
-                display_info(&person_group[i], LINE_DELAY, false, -1);
+                display_info(&person_group[i], LINE_DELAY);
             }
 
             delete[] person_group;
@@ -88,19 +90,24 @@ int main() {
 
             myFile.close(); //otherwise removeperson will give an error
 
-            removePerson(filePath, choice - 1);
-            cout << nl << "Done!" << nl;
+            if (removePerson(filePath, choice - 1)) {
+                cout << nl << "Done!" << nl;
+            }
+            else {
+                cout << "An error occurred!" << nl;
+            }
+            
 
             size--;
             delete[] person_group;
             person_group = new Person[size];
 
-            std::fstream myFile (filePath);
+            myFile.open(filePath);
              //reset the display so new changes show up
             set_info(person_group, size, myFile);
 
             for (int i = 0; i < size; i++) {
-                display_info(&person_group[i], LINE_DELAY, false, -1);
+                display_info(&person_group[i], LINE_DELAY);
             }
             
             delete[] person_group;
@@ -114,7 +121,7 @@ int main() {
         else if (choice == "display") {
             if (fs::is_empty(filePath)) {
                 cout << "File is empty!";
-                return -1;
+                continue;
             }
             int size = getNumPeople(myFile);
             Person *person_group = new Person[size];
@@ -125,7 +132,7 @@ int main() {
             set_info(person_group, size, myFile);
 
             for (int i = 0; i < size; i++) {
-                display_info(&person_group[i], LINE_DELAY, false, -1);
+                display_info(&person_group[i], LINE_DELAY);
             }
             
             delete[] person_group;
@@ -174,21 +181,10 @@ void set_info(Person group[], const int& size, std::fstream& file) {
     }
 }
 
-void display_info(const Person* person, int speed, const bool display_indices, const int index) {
-    if (!display_indices) {
-        cout << "\n-------------------------------" << "\n";
-        sleep(speed);
-        cout << "Name: " << person->name << "\n";
-        sleep(speed);
-        cout << "Occupation: " << person->occupation << "\n";
-        sleep(speed);
-        cout << "Age: " << person->age << "\n";
-        sleep(speed);
-        cout << "-------------------------------" << "\n";
-        sleep(speed);
-    }
-    else {
+void display_info(const Person* person, int speed, bool display_indices, int index) {
+    if (display_indices) {
         cout << "\nIndex: " << index;
+    }
         cout << "\n-------------------------------" << "\n";
         sleep(speed);
         cout << "Name: " << person->name << "\n";
@@ -199,7 +195,6 @@ void display_info(const Person* person, int speed, const bool display_indices, c
         sleep(speed);
         cout << "-------------------------------" << "\n";
         sleep(speed);
-    }
 }
 
 Person new_person(std::fstream& file) {
@@ -219,6 +214,7 @@ Person new_person(std::fstream& file) {
     person.occupation = occupation;
     person.age = int_age;
 
+    file.clear();
     file.seekp(0, std::ios::end);
     file << "1" + name << "\n";
     file << "2" + occupation << "\n";
@@ -234,10 +230,10 @@ void sleep(const int& ms) {
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
 
-void removePerson(const fs::path& filePath, int index) {
+bool removePerson(const fs::path& filePath, int index) {
     if (index < 0) {
         cout << "Invalid selection!";
-        return;
+        return false;
     }
     fs::path tempPath = filePath;
     tempPath += ".tmp";
@@ -246,11 +242,11 @@ void removePerson(const fs::path& filePath, int index) {
     
     if (!newFile || !originalFile) {
         cout << "Error opening files!" << nl;
-        return;
+        return false;
     }
     
     std::string line;
-    int currentLine = 1;
+    int currentLine = 0;
     
     index *= 4;
     int targetLines[4] = {index, index + 1, index + 2, index + 3};
@@ -266,6 +262,7 @@ void removePerson(const fs::path& filePath, int index) {
     
     fs::remove(filePath);
     fs::rename(tempPath, filePath);
+    return true;
 }
 
 int getNumPeople(std::fstream& file) {
@@ -276,6 +273,7 @@ int getNumPeople(std::fstream& file) {
     while (getline(file, line)) {
         linecount++;
     }
+    file.clear();
     
     int size = linecount / 4;
     return size;
