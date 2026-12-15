@@ -24,19 +24,15 @@ struct Person {
 void set_info(Person group[], const int& size, std::fstream& file);
 void display_info(const Person* person, int speed, const bool display_indices, const int index);
 Person new_person(std::fstream& file);
-void clearFile(const std::string name);
+void clearFile(const fs::path name);
 void sleep(const int& ms);
 void removePerson(const fs::path& filePath, int index);
+int getNumPeople(std::fstream& file);
 
 int main() {
     int size = 0;
-    string choice;
-    fs::path filePath = "info.txt";
-    
-    removePerson(filePath, 1);
-    return 0;
+    fs::path filePath;
 
-    
     cout << "Enter existing file path: ";
     cin >> filePath;
     
@@ -47,59 +43,102 @@ int main() {
         return -1;
     }
 
-    cout << "Add new, remove, clear all, or display current? (add/remove/clear/display): ";
-    cin >> choice;
+    while (true) {
+        cout << nl << "Add new, remove, clear all, display, or exit? (add/remove/clear/display/exit): ";
+        string choice;
+        getline(cin >> std::ws, choice);
 
-    if (choice == "add") {
-        cout << "How many: ";
-        cin >> size;
-        
-        Person *person_group = new Person[size];
-        for (int i = 0; i < size; i++) {
-            person_group[i] = new_person(myFile);
-        }
+        if (choice == "add") {
+            cout << "How many: ";
+            cin >> size;
+            
+            Person *person_group = new Person[size];
+            for (int i = 0; i < size; i++) {
+                person_group[i] = new_person(myFile);
+            }
 
-        for (int i = 0; i < size; i++) {
-            display_info(&person_group[i], LINE_DELAY);
-        }
-        myFile.close();
-        delete[] person_group;
-        person_group = nullptr;
-    }
-    
-    else if (choice == "remove") {
-        int size = getNumPeople(myFile);
-        Person *person_group = new Person[size];
+            for (int i = 0; i < size; i++) {
+                display_info(&person_group[i], LINE_DELAY, false, -1);
+            }
 
-        myFile.clear();
-        myFile.seekg(0, std::ios::beg);
-        
-        set_info(person_group, size, myFile);
-
-        for (int i = 0; i < size; i++) {
-            display_info(&person_group[i], LINE_DELAY, true, i + 1);
+            delete[] person_group;
+            person_group = nullptr;
         }
         
-        // finish 
-        delete[] person_group;
-        person_group = nullptr;
-    }
+        else if (choice == "remove") {
+            int size = getNumPeople(myFile);
+            if (size == 0) {
+                cout << "Nobody to remove!" << nl;
+                continue;
+            }
+            Person *person_group = new Person[size];
 
-    else if (choice == "display") {
-        int size = getNumPeople(myFile);
-        Person *person_group = new Person[size];
+            myFile.clear();
+            myFile.seekg(0, std::ios::beg);
+            
+            set_info(person_group, size, myFile);
 
-        myFile.clear();
-        myFile.seekg(0, std::ios::beg);
-        
-        set_info(person_group, size, myFile);
+            for (int i = 0; i < size; i++) {
+                display_info(&person_group[i], LINE_DELAY, true, i + 1);
+            }
+            
+            cout << "Which index to remove: ";
+            int choice;
+            cin >> choice;
 
-        for (int i = 0; i < size; i++) {
-            display_info(&person_group[i], LINE_DELAY, false, -1);
+            myFile.close(); //otherwise removeperson will give an error
+
+            removePerson(filePath, choice - 1);
+            cout << nl << "Done!" << nl;
+
+            size--;
+            delete[] person_group;
+            person_group = new Person[size];
+
+            std::fstream myFile (filePath);
+             //reset the display so new changes show up
+            set_info(person_group, size, myFile);
+
+            for (int i = 0; i < size; i++) {
+                display_info(&person_group[i], LINE_DELAY, false, -1);
+            }
+            
+            delete[] person_group;
+            person_group = nullptr;
         }
-        
-        delete[] person_group;
-        person_group = nullptr;
+
+        else if (choice == "clear") {
+            clearFile(filePath);
+        }
+
+        else if (choice == "display") {
+            if (fs::is_empty(filePath)) {
+                cout << "File is empty!";
+                return -1;
+            }
+            int size = getNumPeople(myFile);
+            Person *person_group = new Person[size];
+
+            myFile.clear();
+            myFile.seekg(0, std::ios::beg);
+            
+            set_info(person_group, size, myFile);
+
+            for (int i = 0; i < size; i++) {
+                display_info(&person_group[i], LINE_DELAY, false, -1);
+            }
+            
+            delete[] person_group;
+            person_group = nullptr;
+        }
+
+        else if (choice == "exit") {
+            break;
+        }
+
+        else {
+            cout << "Invalid choice." << nl;
+        }
     }
 
     return 0;
@@ -187,7 +226,7 @@ Person new_person(std::fstream& file) {
     return person;
 }
 
-void clearFile(const std::string name) {
+void clearFile(const fs::path name) {
     std::filesystem::resize_file(name, 0);
 }
 
@@ -196,7 +235,7 @@ void sleep(const int& ms) {
 }
 
 void removePerson(const fs::path& filePath, int index) {
-    if (index <= 0) {
+    if (index < 0) {
         cout << "Invalid selection!";
         return;
     }
@@ -213,6 +252,7 @@ void removePerson(const fs::path& filePath, int index) {
     std::string line;
     int currentLine = 1;
     
+    index *= 4;
     int targetLines[4] = {index, index + 1, index + 2, index + 3};
     
     while (getline(originalFile, line)) {
@@ -230,10 +270,10 @@ void removePerson(const fs::path& filePath, int index) {
 
 int getNumPeople(std::fstream& file) {
     int linecount = 0;
-    myFile.seekg(0, std::ios::beg);
+    file.seekg(0, std::ios::beg);
     std::string line;
 
-    while (getline(myFile, line)) {
+    while (getline(file, line)) {
         linecount++;
     }
     
